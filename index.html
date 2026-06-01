@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexus Bank – Withdraw</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: system-ui, 'Segoe UI', 'Inter', sans-serif;
+    }
+    body {
+      background: linear-gradient(145deg, #eef2f7 0%, #d9e0e8 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 2rem;
+    }
+    .card {
+      background: rgba(255,255,255,0.97);
+      border-radius: 2rem;
+      box-shadow: 0 25px 40px -12px rgba(0,0,0,0.25);
+      padding: 2rem;
+      max-width: 540px;
+      width: 100%;
+    }
+    h1 {
+      font-size: 2rem;
+      background: linear-gradient(135deg, #102b3f, #1f5e7a);
+      background-clip: text;
+      -webkit-background-clip: text;
+      color: transparent;
+    }
+    .fixed-amount {
+      background: #f0f9ff;
+      border-radius: 1.5rem;
+      padding: 1rem;
+      text-align: center;
+      margin: 1rem 0;
+      border: 1px solid #cbdde9;
+    }
+    .fixed-amount label {
+      font-size: 0.8rem;
+      color: #1f5e7a;
+      text-transform: uppercase;
+    }
+    .amount-number {
+      font-size: 2.5rem;
+      font-weight: 800;
+      color: #0f3b4c;
+    }
+    .form-group {
+      margin-bottom: 1.3rem;
+    }
+    label {
+      font-weight: 700;
+      display: block;
+      margin-bottom: 0.4rem;
+      color: #1e2f3c;
+    }
+    input {
+      width: 100%;
+      padding: 0.85rem 1rem;
+      border-radius: 1.2rem;
+      border: 1.5px solid #e2edf5;
+      font-size: 1rem;
+      outline: none;
+      transition: 0.2s;
+    }
+    input:focus {
+      border-color: #2c7da0;
+      box-shadow: 0 0 0 3px rgba(44,125,160,0.2);
+    }
+    button {
+      background: #0f3b4c;
+      color: white;
+      border: none;
+      padding: 0.85rem;
+      font-weight: 700;
+      font-size: 1rem;
+      border-radius: 3rem;
+      width: 100%;
+      cursor: pointer;
+      transition: 0.2s;
+      margin-top: 0.5rem;
+    }
+    button:hover {
+      background: #1f5e77;
+      transform: translateY(-1px);
+    }
+    .message {
+      background: #eef6fc;
+      border-radius: 1.2rem;
+      padding: 0.8rem;
+      margin-top: 1rem;
+      font-size: 0.85rem;
+      display: none;
+    }
+    .error {
+      background: #fff2f0;
+      border-left: 4px solid #e53e3e;
+      color: #b91c1c;
+    }
+    hr {
+      margin: 1rem 0;
+      border: none;
+      height: 1px;
+      background: linear-gradient(90deg, #c0d4e4, transparent);
+    }
+    .admin-note {
+      text-align: center;
+      margin-top: 1rem;
+      font-size: 0.75rem;
+    }
+    .admin-note a {
+      color: #1f5e7a;
+      font-weight: 600;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>🏦 World BANK</h1>
+  <div class="fixed-amount">
+    <label>💰 Withdrawal amount</label>
+    <div class="amount-number" id="displayAmount">$0.00</div>
+  </div>
+
+  <div class="form-group">
+    <label>Full name</label>
+    <input type="text" id="fullName" placeholder="full name" autocomplete="off">
+  </div>
+  <div class="form-group">
+    <label>Bank account / destination</label>
+    <input type="text" id="accountDetails" placeholder="Account number" autocomplete="off">
+  </div>
+  <button id="withdrawBtn">📤 Request withdrawal</button>
+  <div id="statusMsg" class="message"></div>
+
+  <hr>
+  <!-- <div class="admin-note">
+    🔐 Admin panel → <a href="withdraw.html" target="_blank">Open Admin</a> (fix amount & generate codes)
+  </div> -->
+</div>
+
+<script>
+  const STORAGE_FIXED_AMOUNT = "nexus_fixedAmount";
+  const STORAGE_PENDING = "nexus_pending";
+
+  function getFixedAmount() {
+    const val = localStorage.getItem(STORAGE_FIXED_AMOUNT);
+    return val ? parseFloat(val) : 0;
+  }
+
+  function updateDisplayAmount() {
+    const amount = getFixedAmount();
+    document.getElementById("displayAmount").innerText = `$${amount.toFixed(2)}`;
+  }
+
+  function getPendingRequests() {
+    const raw = localStorage.getItem(STORAGE_PENDING);
+    return raw ? JSON.parse(raw) : [];
+  }
+
+  function savePendingRequests(requests) {
+    localStorage.setItem(STORAGE_PENDING, JSON.stringify(requests));
+  }
+
+  function addWithdrawRequest(name, details, amount) {
+    const pending = getPendingRequests();
+    const newId = Date.now() + '-' + Math.floor(Math.random() * 100000);
+    const newRequest = {
+      id: newId,
+      fullName: name.trim(),
+      accountDetails: details.trim(),
+      fixedAmount: amount,       // copy the current fixed amount
+      confirmationCode: null,    // admin will generate later
+      status: "pending",
+      createdAt: new Date().toISOString()
+    };
+    pending.push(newRequest);
+    savePendingRequests(pending);
+    return newId;
+  }
+
+  const withdrawBtn = document.getElementById('withdrawBtn');
+  const fullNameInput = document.getElementById('fullName');
+  const detailsInput = document.getElementById('accountDetails');
+  const statusDiv = document.getElementById('statusMsg');
+
+  function showMessage(msg, isError = false) {
+    statusDiv.textContent = msg;
+    statusDiv.style.display = 'block';
+    if (isError) {
+      statusDiv.classList.add('error');
+    } else {
+      statusDiv.classList.remove('error');
+    }
+    setTimeout(() => {
+      statusDiv.style.display = 'none';
+    }, 5000);
+  }
+
+  withdrawBtn.addEventListener('click', () => {
+    const name = fullNameInput.value.trim();
+    const details = detailsInput.value.trim();
+    const amount = getFixedAmount();
+
+    if (!name) {
+      showMessage("⚠️ Please enter your full name.", true);
+      return;
+    }
+    if (!details) {
+      showMessage("⚠️ Please provide account details.", true);
+      return;
+    }
+    if (amount <= 0) {
+      showMessage("⚠️ Admin has not set a withdrawal amount yet. Please wait.", true);
+      return;
+    }
+
+    const requestId = addWithdrawRequest(name, details, amount);
+    // Clear form
+    fullNameInput.value = '';
+    detailsInput.value = '';
+
+    showMessage(`✅ Request sent! Redirecting to code confirmation page...`, false);
+    // Store the latest request ID for easy retrieval on confirm page
+    localStorage.setItem("nexus_latest_request_id", requestId);
+    setTimeout(() => {
+      window.location.href = "confirm.html";
+    }, 1500);
+  });
+
+  // Update displayed amount when page loads and when storage changes (admin might update amount)
+  updateDisplayAmount();
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_FIXED_AMOUNT) {
+      updateDisplayAmount();
+    }
+  });
+</script>
+</body>
+</html>

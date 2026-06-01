@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Complete Withdrawal – Enter 8‑Digit Code</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: system-ui, 'Segoe UI', 'Inter', sans-serif;
+    }
+    body {
+      background: linear-gradient(145deg, #eef2f7 0%, #d9e0e8 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 2rem;
+    }
+    .card {
+      background: rgba(255,255,255,0.97);
+      border-radius: 2rem;
+      box-shadow: 0 25px 40px -12px rgba(0,0,0,0.25);
+      padding: 2rem;
+      max-width: 500px;
+      width: 100%;
+      text-align: center;
+    }
+    h1 {
+      font-size: 1.8rem;
+      background: linear-gradient(135deg, #102b3f, #1f5e7a);
+      background-clip: text;
+      -webkit-background-clip: text;
+      color: transparent;
+    }
+    .info-box {
+      background: #f0f9ff;
+      border-radius: 1.5rem;
+      padding: 1rem;
+      margin: 1rem 0;
+    }
+    .code-input {
+      font-size: 1.8rem;
+      letter-spacing: 6px;
+      text-align: center;
+      font-weight: 700;
+      padding: 0.7rem;
+      border-radius: 1.5rem;
+      border: 2px solid #e2edf5;
+      width: 100%;
+      margin: 1rem 0;
+    }
+    button {
+      background: #0f3b4c;
+      color: white;
+      border: none;
+      padding: 0.85rem;
+      font-weight: 700;
+      font-size: 1rem;
+      border-radius: 3rem;
+      width: 100%;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    button:hover {
+      background: #1f5e77;
+    }
+    .message {
+      margin-top: 1rem;
+      padding: 0.8rem;
+      border-radius: 1rem;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .success {
+      background: #e0f2e9;
+      color: #0a5c3e;
+    }
+    .error {
+      background: #fff2f0;
+      color: #b91c1c;
+    }
+    .back-link {
+      display: inline-block;
+      margin-top: 1.5rem;
+      color: #1f5e7a;
+      text-decoration: none;
+      font-size: 0.8rem;
+    }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>🔐 Confirm Withdrawal</h1>
+  <div class="info-box">
+    📋 Enter the <strong>8‑digit confirmation code</strong> provided by the admin.
+  </div>
+  <input type="text" id="codeInput" class="code-input" maxlength="8" placeholder="00000000" autocomplete="off">
+  <button id="completeBtn">✅ Complete transaction</button>
+  <div id="resultMsg" class="message"></div>
+</div>
+
+<script>
+  const STORAGE_PENDING = "nexus_pending";
+  const STORAGE_COMPLETED = "nexus_completed";
+
+  function getPendingRequests() {
+    const raw = localStorage.getItem(STORAGE_PENDING);
+    return raw ? JSON.parse(raw) : [];
+  }
+
+  function savePendingRequests(requests) {
+    localStorage.setItem(STORAGE_PENDING, JSON.stringify(requests));
+  }
+
+  function getCompletedRequests() {
+    const raw = localStorage.getItem(STORAGE_COMPLETED);
+    return raw ? JSON.parse(raw) : [];
+  }
+
+  function saveCompletedRequests(completed) {
+    localStorage.setItem(STORAGE_COMPLETED, JSON.stringify(completed));
+  }
+
+  function completeWithdrawalByCode(enteredCode) {
+    let pending = getPendingRequests();
+    const foundIndex = pending.findIndex(req => req.confirmationCode === enteredCode);
+    if (foundIndex === -1) {
+      return { success: false, message: "❌ Invalid or expired 8‑digit code. Please check with admin." };
+    }
+    const target = pending[foundIndex];
+    if (!target.fixedAmount || target.fixedAmount <= 0) {
+      return { success: false, message: "⚠️ Admin has not fixed the amount yet. Please wait." };
+    }
+    const finalAmount = target.fixedAmount;
+    const completedRecord = {
+      id: target.id,
+      fullName: target.fullName,
+      accountDetails: target.accountDetails,
+      amountWithdrawn: finalAmount,
+      confirmationCodeUsed: target.confirmationCode,
+      completedAt: new Date().toISOString()
+    };
+    // Remove from pending
+    const updatedPending = pending.filter((_, idx) => idx !== foundIndex);
+    savePendingRequests(updatedPending);
+    // Save to completed history
+    const completedList = getCompletedRequests();
+    completedList.unshift(completedRecord);
+    saveCompletedRequests(completedList);
+    // Clear latest request ID if it matches
+    if (localStorage.getItem("nexus_latest_request_id") === target.id) {
+      localStorage.removeItem("nexus_latest_request_id");
+    }
+    return {
+      success: true,
+      message: `✅ Withdrawal of $${finalAmount.toFixed(2)} completed successfully! Funds sent to ${target.accountDetails}.`
+    };
+  }
+
+  const codeInput = document.getElementById('codeInput');
+  const completeBtn = document.getElementById('completeBtn');
+  const resultDiv = document.getElementById('resultMsg');
+
+  function showMessage(msg, isError = false) {
+    resultDiv.textContent = msg;
+    resultDiv.style.display = 'block';
+    resultDiv.className = `message ${isError ? 'error' : 'success'}`;
+    setTimeout(() => {
+      resultDiv.style.display = 'none';
+    }, 6000);
+  }
+
+  completeBtn.addEventListener('click', () => {
+    const code = codeInput.value.trim();
+    if (!code || code.length !== 8 || !/^\d+$/.test(code)) {
+      showMessage("🔑 Please enter the exact 8‑digit numeric code.", true);
+      return;
+    }
+    const result = completeWithdrawalByCode(code);
+    if (result.success) {
+      showMessage(result.message, false);
+      codeInput.value = '';
+      setTimeout(() => {
+        if (confirm("Transaction completed! Start a new withdrawal?")) {
+          window.location.href = "index.html";
+        }
+      }, 1500);
+    } else {
+      showMessage(result.message, true);
+    }
+  });
+</script>
+</body>
+</html>
